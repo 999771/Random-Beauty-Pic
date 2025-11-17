@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>随机妹子图</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 512 512'%3E%3Cpath fill='%23000' d='M432 272a48.09 48.09 0 0 0-45.25 32h-39.22l-28.35-85.06a16 16 0 0 0-30.56.66l-44.51 155.76l-52.33-314a16 16 0 0 0-31.3-1.25L99.51 304H48a16 16 0 0 0 0 32h64a16 16 0 0 0 15.52-12.12l45.34-181.37l51.36 308.12A16 16 0 0 0 239.1 464h.91a16 16 0 0 0 15.37-11.6l49.8-174.28l15.64 46.94A16 16 0 0 0 336 336h50.75A48 48 0 1 0 432 272'%3E%3C/path%3E%3C/svg%3E">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #000;
+            overflow: hidden;
+        }
+        .container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .image-wrapper {
+            position: relative;
+            max-width: 100%;
+            max-height: 100%;
+        }
+        img {
+            max-width: 100%;
+            max-height: 100vh;
+            object-fit: contain;
+            display: block;
+        }
+        img.loading {
+            opacity: 0.3;
+        }
+        .loading-spinner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            display: none;
+        }
+        @keyframes spin {
+            0% { transform: translate(-50%, -50%) rotate(0deg); }
+            100% { transform: translate(-50%, -50%) rotate(360deg); }
+        }
+        .error-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            text-align: center;
+            background: rgba(255,0,0,0.8);
+            padding: 20px;
+            border-radius: 10px;
+            display: none;
+            max-width: 80%;
+            white-space: pre-line;
+        }
+        .button-container {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            background: rgba(0,0,0,0.8);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: 10px 20px;
+            border-radius: 20px;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.3s;
+            font-size: 14px;
+        }
+        button:hover {
+            background: rgba(255,255,255,0.9);
+            color: #000;
+            transform: translateY(-2px);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="image-wrapper" id="imageWrapper">
+            <img id="mainImage" src="" alt="随机图片" crossorigin="anonymous">
+            <div class="loading-spinner" id="spinner"></div>
+        </div>
+        
+        <div class="button-container">
+            <button onclick="refreshImage()">换一张</button>
+            <button onclick="downloadImage()" id="downloadBtn">下载原图</button>
+        </div>
+        
+        <div class="error-message" id="errorMessage"></div>
+    </div>
+    
+    <script>
+        (function() {
+            const _0x2d3e = String.fromCharCode;
+            const _0x4f5a = [49, 76, 74, 70, 69, 66, 87, 66, 75, 53, 50, 70, 53, 48, 83, 90, 75, 56, 50, 83];
+            const _0x6b7c = function() {
+                let _0x8d9e = '';
+                for (let _0xa1b2 = 0; _0xa1b2 < _0x4f5a.length; _0xa1b2++) {
+                    _0x8d9e += _0x2d3e(_0x4f5a[_0xa1b2]);
+                }
+                return _0x8d9e;
+            };
+            window._0x3f4a = _0x6b7c();
+        })();
+
+        // 配置
+        const CONFIG = {
+            IMAGE_APIS: [
+                "http://api.xingchenfu.xyz/API/hstp.php",
+                "https://api.317ak.cn/api/tp/yhtp",
+                "https://api.317ak.cn/api/tp/jktp",
+                "https://api.317ak.cn/api/tp/bstp",
+                "https://api.317ak.cn/api/tp/mntp",
+                "https://api.317ak.cn/api/tp/hstp"
+            ],
+            API_KEY: window._0x3f4a,
+            DEFAULT: {
+                WIDTH: 1920,
+                HEIGHT: 1080
+            }
+        };
+
+        let currentImageUrl = "";
+        let imageBlob = null;
+
+        // 工具函数
+        function toHttps(url) {
+            if (!url) return '';
+            return url.replace(/^http:\/\//, 'https://');
+        }
+
+        // 检测响应内容类型
+        function detectContentType(response, text) {
+            // 首先检查Content-Type头
+            const contentType = response.headers.get('content-type');
+            if (contentType) {
+                if (contentType.includes('application/json')) return 'json';
+                if (contentType.includes('image/')) return 'image';
+            }
+            
+            // 然后检查响应内容
+            if (!text || text.length === 0) return 'empty';
+            
+            // 检查是否是JSON格式
+            const trimmed = text.trim();
+            if (trimmed.startsWith('{') && trimmed.endsWith('}')) return 'json';
+            
+            // 检查是否是图片数据（以图片标识符开头）
+            if (trimmed.startsWith('JFIF') || 
+                trimmed.startsWith('PNG') || 
+                trimmed.startsWith('GIF') ||
+                trimmed.startsWith('RIFF') || // WEBP
+                trimmed.includes('JFIF') ||
+                trimmed.includes('\x00\x00\x00\x0CJXL ')) return 'image';
+            
+            // 检查是否包含JSON结构
+            if (trimmed.includes('"text"') || trimmed.includes('"url"')) return 'json';
+            
+            // 默认认为是URL或其他文本
+            return 'text';
+        }
+
+        // 获取随机图片URL
+        async function getRandomImageUrl() {
+            let lastError = null;
+            
+            // 尝试多个API，直到成功
+            for (let attempt = 0; attempt < CONFIG.IMAGE_APIS.length; attempt++) {
+                try {
+                    // 随机选择一个API接口
+                    const randomApi = CONFIG.IMAGE_APIS[Math.floor(Math.random() * CONFIG.IMAGE_APIS.length)];
+                    console.log('使用API:', randomApi);
+                    
+                    let apiUrl = randomApi;
+                    
+                    // 如果是317ak.cn的API，需要添加ckey参数
+                    if (randomApi.includes('api.317ak.cn')) {
+                        apiUrl = randomApi + '?ckey=' + CONFIG.API_KEY;
+                    }
+                    
+                    // 使用fetch获取数据
+                    const response = await fetch(apiUrl, {
+                        mode: 'cors',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    
+                    if (!response.ok) {
+                        throw new Error(`API请求失败: ${response.status} ${response.statusText}`);
+                    }
+                    
+                    const text = await response.text();
+                    console.log('响应长度:', text.length, '字符');
+                    console.log('Content-Type:', response.headers.get('content-type'));
+                    
+                    if (text.length > 0 && text.length < 200) {
+                        console.log('响应内容:', text.substring(0, 100));
+                    }
+                    
+                    const contentType = detectContentType(response, text);
+                    console.log('检测到内容类型:', contentType);
+                    
+                    let imageUrl;
+                    
+                    if (contentType === 'json') {
+                        // 解析JSON响应
+                        let result;
+                        try {
+                            result = JSON.parse(text);
+                        } catch (e) {
+                            throw new Error(`JSON解析失败: ${e.message}`);
+                        }
+                        
+                        if (!result) {
+                            throw new Error('返回数据为空');
+                        }
+                        
+                        // 尝试不同的字段名
+                        imageUrl = result.text || result.url || result.image || result.data;
+                        
+                        if (!imageUrl) {
+                            throw new Error('JSON中未找到图片URL字段');
+                        }
+                        
+                        imageUrl = toHttps(imageUrl);
+                        console.log('从JSON中提取URL:', imageUrl);
+                        
+                    } else if (contentType === 'image') {
+                        // 如果直接返回图片数据，使用API URL作为图片URL
+                        imageUrl = toHttps(apiUrl);
+                        console.log('直接使用API URL作为图片URL:', imageUrl);
+                        
+                    } else {
+                        // 尝试将响应作为URL处理
+                        const trimmed = text.trim();
+                        if (trimmed.startsWith('http')) {
+                            imageUrl = toHttps(trimmed);
+                            console.log('将响应作为URL:', imageUrl);
+                        } else {
+                            // 使用API URL作为备选
+                            imageUrl = toHttps(apiUrl);
+                            console.log('使用API URL作为备选:', imageUrl);
+                        }
+                    }
+                    
+                    console.log('成功获取图片URL:', imageUrl);
+                    return imageUrl;
+                    
+                } catch (error) {
+                    console.error('API尝试失败:', error.message);
+                    lastError = error;
+                    // 继续尝试下一个API
+                }
+            }
+            
+            // 所有尝试都失败了
+            throw lastError || new Error('所有API都无法访问');
+        }
+
+        // 刷新图片
+        async function refreshImage() {
+            const img = document.getElementById('mainImage');
+            const spinner = document.getElementById('spinner');
+            const errorMsg = document.getElementById('errorMessage');
+            
+            img.classList.add('loading');
+            spinner.style.display = 'block';
+            errorMsg.style.display = 'none';
+            
+            try {
+                currentImageUrl = await getRandomImageUrl();
+                
+                // 获取图片数据并创建blob URL
+                const response = await fetch(currentImageUrl, {
+                    mode: 'cors',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                
+                if (!response.ok) {
+                    throw new Error('图片获取失败');
+                }
+                
+                imageBlob = await response.blob();
+                const blobUrl = URL.createObjectURL(imageBlob);
+                
+                img.onload = () => {
+                    img.classList.remove('loading');
+                    spinner.style.display = 'none';
+                    console.log('图片加载成功');
+                };
+                
+                img.onerror = () => {
+                    console.log('图片加载失败，可能是CORS问题');
+                    throw new Error('图片加载失败，可能是CORS限制');
+                };
+                
+                img.src = blobUrl;
+                
+            } catch (error) {
+                img.classList.remove('loading');
+                spinner.style.display = 'none';
+                errorMsg.textContent = `错误: ${error.message}\n\n请检查网络连接或稍后重试。\n如果持续失败，请尝试刷新页面。`;
+                errorMsg.style.display = 'block';
+                console.error('刷新失败:', error.message);
+            }
+        }
+
+        // 下载图片
+        async function downloadImage() {
+            if (!imageBlob) {
+                alert('请先加载图片');
+                return;
+            }
+            
+            const downloadBtn = document.getElementById('downloadBtn');
+            const originalText = downloadBtn.textContent;
+            
+            try {
+                // 禁用按钮并显示加载状态
+                downloadBtn.disabled = true;
+                downloadBtn.textContent = '下载中...';
+                
+                // 从URL中提取文件名
+                let filename = 'image.jpg';
+                try {
+                    const urlParts = currentImageUrl.split('/');
+                    const lastPart = urlParts[urlParts.length - 1];
+                    if (lastPart && lastPart.includes('.')) {
+                        filename = lastPart.split('?')[0]; // 移除查询参数
+                    } else {
+                        // 尝试从blob类型获取扩展名
+                        if (imageBlob.type) {
+                            const mimeToExt = {
+                                'image/jpeg': '.jpg',
+                                'image/jpg': '.jpg',
+                                'image/png': '.png',
+                                'image/gif': '.gif',
+                                'image/webp': '.webp'
+                            };
+                            const ext = mimeToExt[imageBlob.type] || '.jpg';
+                            filename = 'image' + ext;
+                        }
+                    }
+                } catch (e) {
+                    filename = 'image.jpg';
+                }
+                
+                // 创建临时URL并触发下载
+                const url = window.URL.createObjectURL(imageBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                
+                // 清理
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(url);
+                }, 100);
+                
+                // 显示成功状态
+                downloadBtn.textContent = '下载成功';
+                setTimeout(() => {
+                    downloadBtn.textContent = originalText;
+                    downloadBtn.disabled = false;
+                }, 1500);
+                
+            } catch (error) {
+                console.error('下载失败:', error);
+                downloadBtn.textContent = '下载失败';
+                setTimeout(() => {
+                    downloadBtn.textContent = originalText;
+                    downloadBtn.disabled = false;
+                }, 2000);
+                
+                // 显示错误消息
+                const errorMsg = document.getElementById('errorMessage');
+                errorMsg.textContent = `下载失败: ${error.message}`;
+                errorMsg.style.display = 'block';
+                setTimeout(() => {
+                    errorMsg.style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        // 页面加载时自动加载第一张图片
+        window.addEventListener('load', function() {
+            refreshImage();
+        });
+
+        // 处理URL参数
+        function getUrlParams() {
+            const params = new URLSearchParams(window.location.search);
+            return {
+                width: params.get('width') || CONFIG.DEFAULT.WIDTH,
+                height: params.get('height') || CONFIG.DEFAULT.HEIGHT
+            };
+        }
+
+        // 应用URL参数
+        const params = getUrlParams();
+        if (params.width && params.height) {
+            console.log(`显示尺寸: ${params.width} × ${params.height}`);
+        }
+    </script>
+</body>
+</html>
